@@ -2,11 +2,13 @@
 .env
 .env.*
 !.env.example
+!.env.json.example
 .state.json
 *.pem
 *.key
 *.p8
 *.p12
+authorizer-env.json
 
 # Build output
 target/
@@ -23,3 +25,4 @@ __pycache__/
 .DS_Store
 .claude/
 .polaris/
+CLAUDE.md

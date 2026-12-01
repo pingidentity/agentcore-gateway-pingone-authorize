@@ -1,0 +1,965 @@
+{
+  "companyId": "7a35f8d4-5199-4e46-9928-7e265939a897",
+  "authTokenExpireIds": [],
+  "connectorIds": [
+    "pingOneSSOConnector",
+    "flowConnector",
+    "notificationsConnector",
+    "httpConnector",
+    "functionsConnector",
+    "pingOneAuthenticationConnector"
+  ],
+  "createdDate": 1795456834802,
+  "currentVersion": 1,
+  "deployedDate": 1795456835262,
+  "description": "Emails the user an approve/decline link for agent step-up (CIBA)",
+  "flowColor": "#CACED3",
+  "flowStatus": "enabled",
+  "isOutputSchemaSaved": false,
+  "name": "agentcore-demo CIBA approval",
+  "publishedVersion": 1,
+  "settings": {
+    "cibaFlow": true,
+    "logLevel": 4
+  },
+  "timeouts": "null",
+  "trigger": {
+    "type": "AUTHENTICATION",
+    "subtype": "CIBA"
+  },
+  "updatedDate": 1795456835289,
+  "flowId": "82053833916e125951991b7f7ccc5722",
+  "versionId": 1,
+  "graphData": {
+    "elements": {
+      "nodes": [
+        {
+          "data": {
+            "id": "flookup001",
+            "nodeType": "CONNECTION",
+            "connectionId": "94141bf2f1b9b59a5f5365ff135e02bb",
+            "connectorId": "pingOneSSOConnector",
+            "name": "PingOne",
+            "capabilityName": "userLookup",
+            "type": "action",
+            "status": "configured",
+            "properties": {
+              "matchAttributes": {
+                "value": [
+                  "username"
+                ]
+              },
+              "userIdentifierForFindUser": {
+                "value": "{{global.parameters.authorizationRequest.login_hint}}"
+              }
+            }
+          },
+          "position": {
+            "x": 100,
+            "y": 300
+          },
+          "group": "nodes",
+          "removed": false,
+          "selected": false,
+          "selectable": true,
+          "locked": false,
+          "grabbable": true,
+          "pannable": false,
+          "classes": ""
+        },
+        {
+          "data": {
+            "id": "vlookup001",
+            "nodeType": "EVAL",
+            "properties": {
+              "foobstart1": {
+                "value": "allTriggersTrue"
+              },
+              "foobresum1": {
+                "value": "allTriggersTrue"
+              }
+            }
+          },
+          "position": {
+            "x": 250,
+            "y": 300
+          },
+          "group": "nodes",
+          "removed": false,
+          "selected": false,
+          "selectable": true,
+          "locked": false,
+          "grabbable": true,
+          "pannable": false,
+          "classes": ""
+        },
+        {
+          "data": {
+            "id": "foobstart1",
+            "nodeType": "CONNECTION",
+            "connectionId": "2581eb287bb1d9bd29ae9886d675f89f",
+            "connectorId": "flowConnector",
+            "name": "Flow Connector",
+            "capabilityName": "oobStart",
+            "type": "trigger",
+            "status": "configured",
+            "properties": {}
+          },
+          "position": {
+            "x": 400,
+            "y": 180
+          },
+          "group": "nodes",
+          "removed": false,
+          "selected": false,
+          "selectable": true,
+          "locked": false,
+          "grabbable": true,
+          "pannable": false,
+          "classes": ""
+        },
+        {
+          "data": {
+            "id": "vstart0001",
+            "nodeType": "EVAL",
+            "properties": {
+              "fsendmail1": {
+                "value": "allTriggersTrue"
+              }
+            }
+          },
+          "position": {
+            "x": 550,
+            "y": 180
+          },
+          "group": "nodes",
+          "removed": false,
+          "selected": false,
+          "selectable": true,
+          "locked": false,
+          "grabbable": true,
+          "pannable": false,
+          "classes": ""
+        },
+        {
+          "data": {
+            "id": "fsendmail1",
+            "nodeType": "CONNECTION",
+            "connectionId": "cacf3d2861657174d93cbf445d55797a",
+            "connectorId": "notificationsConnector",
+            "name": "PingOne Notifications",
+            "capabilityName": "sendEmail",
+            "type": "action",
+            "status": "configured",
+            "properties": {
+              "userId": {
+                "value": "{{local.flookup001.payload.output.matchedUser.id}}"
+              },
+              "email": {
+                "value": "{{local.flookup001.payload.output.matchedUser.email}}"
+              },
+              "templateVariant": {
+                "value": "agentcore-demo CIBA"
+              },
+              "templateVariables": {
+                "value": [
+                  {
+                    "name": "magicLink",
+                    "preferredDataType": "string",
+                    "value": "{{local.foobstart1.payload.output.continueLink}}"
+                  },
+                  {
+                    "name": "bindingMessage",
+                    "preferredDataType": "string",
+                    "value": "{{global.parameters.authorizationRequest.binding_message}}"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 700,
+            "y": 180
+          },
+          "group": "nodes",
+          "removed": false,
+          "selected": false,
+          "selectable": true,
+          "locked": false,
+          "grabbable": true,
+          "pannable": false,
+          "classes": ""
+        },
+        {
+          "data": {
+            "id": "vsendml001",
+            "nodeType": "EVAL",
+            "properties": {
+              "fpending01": {
+                "value": "allTriggersTrue"
+              }
+            }
+          },
+          "position": {
+            "x": 850,
+            "y": 180
+          },
+          "group": "nodes",
+          "removed": false,
+          "selected": false,
+          "selectable": true,
+          "locked": false,
+          "grabbable": true,
+          "pannable": false,
+          "classes": ""
+        },
+        {
+          "data": {
+            "id": "fpending01",
+            "nodeType": "CONNECTION",
+            "connectionId": "867ed4363b2bc21c860085ad2baa817d",
+            "connectorId": "httpConnector",
+            "name": "Http",
+            "capabilityName": "createSuccessResponse",
+            "type": "action",
+            "status": "configured",
+            "properties": {
+              "claimsNameValuePairs": {
+                "value": [
+                  {
+                    "name": "userId",
+                    "value": "{{local.flookup001.payload.output.matchedUser.id}}"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 1000,
+            "y": 180
+          },
+          "group": "nodes",
+          "removed": false,
+          "selected": false,
+          "selectable": true,
+          "locked": false,
+          "grabbable": true,
+          "pannable": false,
+          "classes": ""
+        },
+        {
+          "data": {
+            "id": "foobresum1",
+            "nodeType": "CONNECTION",
+            "connectionId": "2581eb287bb1d9bd29ae9886d675f89f",
+            "connectorId": "flowConnector",
+            "name": "Flow Connector",
+            "capabilityName": "oobContinue",
+            "type": "action",
+            "status": "configured",
+            "properties": {}
+          },
+          "position": {
+            "x": 400,
+            "y": 420
+          },
+          "group": "nodes",
+          "removed": false,
+          "selected": false,
+          "selectable": true,
+          "locked": false,
+          "grabbable": true,
+          "pannable": false,
+          "classes": ""
+        },
+        {
+          "data": {
+            "id": "vresume001",
+            "nodeType": "EVAL",
+            "properties": {
+              "fapprove01": {
+                "value": "allTriggersTrue"
+              }
+            }
+          },
+          "position": {
+            "x": 550,
+            "y": 420
+          },
+          "group": "nodes",
+          "removed": false,
+          "selected": false,
+          "selectable": true,
+          "locked": false,
+          "grabbable": true,
+          "pannable": false,
+          "classes": ""
+        },
+        {
+          "data": {
+            "id": "fapprove01",
+            "nodeType": "CONNECTION",
+            "connectionId": "867ed4363b2bc21c860085ad2baa817d",
+            "connectorId": "httpConnector",
+            "name": "Http",
+            "capabilityName": "customHTMLTemplate",
+            "type": "trigger",
+            "status": "configured",
+            "properties": {
+              "customHTML": {
+                "value": "<div style=\"font-family: sans-serif; max-width: 420px; margin: 48px auto; padding: 24px; border: 1px solid #ddd; border-radius: 12px; text-align: center\">\n  <h2 style=\"margin-top: 0\">Approve agent request?</h2>\n  <p><strong>{{global.parameters.application.name}}</strong> is asking, on behalf of\n     <strong>{{local.flookup001.payload.output.matchedUser.username}}</strong>, to perform a sensitive action.</p>\n  <p>Confirmation code: <strong>{{global.parameters.authorizationRequest.binding_message}}</strong></p>\n  <p style=\"color: #666\">Decline if the code doesn't match the one shown in your chat.</p>\n  <button data-skcomponent=\"skbutton\" data-skbuttontype=\"next-event\" data-skbuttonvalue=\"APPROVE\"\n          style=\"padding: 10px 24px; margin: 8px; border-radius: 6px; border: 0; background: #2e7d32; color: #fff\">Approve</button>\n  <button data-skcomponent=\"skbutton\" data-skbuttontype=\"next-event\" data-skbuttonvalue=\"DECLINE\"\n          style=\"padding: 10px 24px; margin: 8px; border-radius: 6px; border: 1px solid #999; background: #fff\">Decline</button>\n</div>"
+              },
+              "formFieldsList": {
+                "value": [
+                  {
+                    "preferredControlType": "textField",
+                    "preferredDataType": "string",
+                    "propertyName": "buttonValue"
+                  }
+                ]
+              },
+              "customCSS": {
+                "value": ""
+              }
+            }
+          },
+          "position": {
+            "x": 700,
+            "y": 420
+          },
+          "group": "nodes",
+          "removed": false,
+          "selected": false,
+          "selectable": true,
+          "locked": false,
+          "grabbable": true,
+          "pannable": false,
+          "classes": ""
+        },
+        {
+          "data": {
+            "id": "vchoice001",
+            "nodeType": "EVAL",
+            "properties": {
+              "fcheck0001": {
+                "value": "allTriggersTrue"
+              }
+            }
+          },
+          "position": {
+            "x": 850,
+            "y": 420
+          },
+          "group": "nodes",
+          "removed": false,
+          "selected": false,
+          "selectable": true,
+          "locked": false,
+          "grabbable": true,
+          "pannable": false,
+          "classes": ""
+        },
+        {
+          "data": {
+            "id": "fcheck0001",
+            "nodeType": "CONNECTION",
+            "connectionId": "de650ca45593b82c49064ead10b9fe17",
+            "connectorId": "functionsConnector",
+            "name": "Functions",
+            "capabilityName": "AEqualsB",
+            "type": "trigger",
+            "status": "configured",
+            "properties": {
+              "leftValueA": {
+                "value": "{{local.fapprove01.payload.output.buttonValue}}"
+              },
+              "rightValueB": {
+                "value": "APPROVE"
+              },
+              "type": {
+                "value": "string"
+              }
+            }
+          },
+          "position": {
+            "x": 1000,
+            "y": 420
+          },
+          "group": "nodes",
+          "removed": false,
+          "selected": false,
+          "selectable": true,
+          "locked": false,
+          "grabbable": true,
+          "pannable": false,
+          "classes": ""
+        },
+        {
+          "data": {
+            "id": "vcheck0001",
+            "nodeType": "EVAL",
+            "properties": {
+              "fcibaok001": {
+                "value": "allTriggersTrue"
+              },
+              "fcibano001": {
+                "value": "anyTriggersFalse"
+              }
+            }
+          },
+          "position": {
+            "x": 1150,
+            "y": 420
+          },
+          "group": "nodes",
+          "removed": false,
+          "selected": false,
+          "selectable": true,
+          "locked": false,
+          "grabbable": true,
+          "pannable": false,
+          "classes": ""
+        },
+        {
+          "data": {
+            "id": "fcibaok001",
+            "nodeType": "CONNECTION",
+            "connectionId": "c3e6a164bde107954e93f5c09f0c8bce",
+            "connectorId": "pingOneAuthenticationConnector",
+            "name": "PingOne Authentication",
+            "capabilityName": "returnCibaSuccess",
+            "type": "action",
+            "status": "configured",
+            "properties": {
+              "userId": {
+                "value": "{{local.flookup001.payload.output.matchedUser.id}}"
+              },
+              "authenticationMethods": {
+                "value": "useCustomAuthenticationMethods"
+              },
+              "customAuthenticationMethods": {
+                "value": "email"
+              },
+              "overrideAuthState": {
+                "value": true
+              },
+              "idleTimeout": {
+                "value": 43200
+              }
+            }
+          },
+          "position": {
+            "x": 1300,
+            "y": 340
+          },
+          "group": "nodes",
+          "removed": false,
+          "selected": false,
+          "selectable": true,
+          "locked": false,
+          "grabbable": true,
+          "pannable": false,
+          "classes": ""
+        },
+        {
+          "data": {
+            "id": "vok0000001",
+            "nodeType": "EVAL",
+            "properties": {
+              "fdoneok001": {
+                "value": "allTriggersTrue"
+              }
+            }
+          },
+          "position": {
+            "x": 1450,
+            "y": 340
+          },
+          "group": "nodes",
+          "removed": false,
+          "selected": false,
+          "selectable": true,
+          "locked": false,
+          "grabbable": true,
+          "pannable": false,
+          "classes": ""
+        },
+        {
+          "data": {
+            "id": "fdoneok001",
+            "nodeType": "CONNECTION",
+            "connectionId": "867ed4363b2bc21c860085ad2baa817d",
+            "connectorId": "httpConnector",
+            "name": "Http",
+            "capabilityName": "customHTMLTemplate",
+            "type": "trigger",
+            "status": "configured",
+            "properties": {
+              "customHTML": {
+                "value": "<div style=\"font-family: sans-serif; max-width: 420px; margin: 48px auto; padding: 24px; text-align: center\">\n  <h2>Approved</h2><p>You can close this window.</p></div>"
+              },
+              "formFieldsList": {
+                "value": []
+              },
+              "customCSS": {
+                "value": ""
+              }
+            }
+          },
+          "position": {
+            "x": 1600,
+            "y": 340
+          },
+          "group": "nodes",
+          "removed": false,
+          "selected": false,
+          "selectable": true,
+          "locked": false,
+          "grabbable": true,
+          "pannable": false,
+          "classes": ""
+        },
+        {
+          "data": {
+            "id": "fcibano001",
+            "nodeType": "CONNECTION",
+            "connectionId": "c3e6a164bde107954e93f5c09f0c8bce",
+            "connectorId": "pingOneAuthenticationConnector",
+            "name": "PingOne Authentication",
+            "capabilityName": "returnCibaError",
+            "type": "action",
+            "status": "configured",
+            "properties": {
+              "userId": {
+                "value": "{{local.flookup001.payload.output.matchedUser.id}}"
+              },
+              "overrideAuthState": {
+                "value": true
+              },
+              "customErrorFlag": {
+                "value": false
+              }
+            }
+          },
+          "position": {
+            "x": 1300,
+            "y": 500
+          },
+          "group": "nodes",
+          "removed": false,
+          "selected": false,
+          "selectable": true,
+          "locked": false,
+          "grabbable": true,
+          "pannable": false,
+          "classes": ""
+        },
+        {
+          "data": {
+            "id": "vno0000001",
+            "nodeType": "EVAL",
+            "properties": {
+              "fdoneno001": {
+                "value": "allTriggersTrue"
+              }
+            }
+          },
+          "position": {
+            "x": 1450,
+            "y": 500
+          },
+          "group": "nodes",
+          "removed": false,
+          "selected": false,
+          "selectable": true,
+          "locked": false,
+          "grabbable": true,
+          "pannable": false,
+          "classes": ""
+        },
+        {
+          "data": {
+            "id": "fdoneno001",
+            "nodeType": "CONNECTION",
+            "connectionId": "867ed4363b2bc21c860085ad2baa817d",
+            "connectorId": "httpConnector",
+            "name": "Http",
+            "capabilityName": "customHTMLTemplate",
+            "type": "trigger",
+            "status": "configured",
+            "properties": {
+              "customHTML": {
+                "value": "<div style=\"font-family: sans-serif; max-width: 420px; margin: 48px auto; padding: 24px; text-align: center\">\n  <h2>Declined</h2><p>You can close this window.</p></div>"
+              },
+              "formFieldsList": {
+                "value": []
+              },
+              "customCSS": {
+                "value": ""
+              }
+            }
+          },
+          "position": {
+            "x": 1600,
+            "y": 500
+          },
+          "group": "nodes",
+          "removed": false,
+          "selected": false,
+          "selectable": true,
+          "locked": false,
+          "grabbable": true,
+          "pannable": false,
+          "classes": ""
+        }
+      ],
+      "edges": [
+        {
+          "data": {
+            "id": "eflookup001vlookup00",
+            "source": "flookup001",
+            "target": "vlookup001"
+          },
+          "position": {
+            "x": 0,
+            "y": 0
+          },
+          "group": "edges",
+          "removed": false,
+          "selected": false,
+          "selectable": true,
+          "locked": false,
+          "grabbable": true,
+          "pannable": true,
+          "classes": ""
+        },
+        {
+          "data": {
+            "id": "evlookup001foobstart",
+            "source": "vlookup001",
+            "target": "foobstart1"
+          },
+          "position": {
+            "x": 0,
+            "y": 0
+          },
+          "group": "edges",
+          "removed": false,
+          "selected": false,
+          "selectable": true,
+          "locked": false,
+          "grabbable": true,
+          "pannable": true,
+          "classes": ""
+        },
+        {
+          "data": {
+            "id": "evlookup001foobresum",
+            "source": "vlookup001",
+            "target": "foobresum1"
+          },
+          "position": {
+            "x": 0,
+            "y": 0
+          },
+          "group": "edges",
+          "removed": false,
+          "selected": false,
+          "selectable": true,
+          "locked": false,
+          "grabbable": true,
+          "pannable": true,
+          "classes": ""
+        },
+        {
+          "data": {
+            "id": "efoobstart1vstart000",
+            "source": "foobstart1",
+            "target": "vstart0001"
+          },
+          "position": {
+            "x": 0,
+            "y": 0
+          },
+          "group": "edges",
+          "removed": false,
+          "selected": false,
+          "selectable": true,
+          "locked": false,
+          "grabbable": true,
+          "pannable": true,
+          "classes": ""
+        },
+        {
+          "data": {
+            "id": "evstart0001fsendmail",
+            "source": "vstart0001",
+            "target": "fsendmail1"
+          },
+          "position": {
+            "x": 0,
+            "y": 0
+          },
+          "group": "edges",
+          "removed": false,
+          "selected": false,
+          "selectable": true,
+          "locked": false,
+          "grabbable": true,
+          "pannable": true,
+          "classes": ""
+        },
+        {
+          "data": {
+            "id": "efsendmail1vsendml00",
+            "source": "fsendmail1",
+            "target": "vsendml001"
+          },
+          "position": {
+            "x": 0,
+            "y": 0
+          },
+          "group": "edges",
+          "removed": false,
+          "selected": false,
+          "selectable": true,
+          "locked": false,
+          "grabbable": true,
+          "pannable": true,
+          "classes": ""
+        },
+        {
+          "data": {
+            "id": "evsendml001fpending0",
+            "source": "vsendml001",
+            "target": "fpending01"
+          },
+          "position": {
+            "x": 0,
+            "y": 0
+          },
+          "group": "edges",
+          "removed": false,
+          "selected": false,
+          "selectable": true,
+          "locked": false,
+          "grabbable": true,
+          "pannable": true,
+          "classes": ""
+        },
+        {
+          "data": {
+            "id": "efoobresum1vresume00",
+            "source": "foobresum1",
+            "target": "vresume001"
+          },
+          "position": {
+            "x": 0,
+            "y": 0
+          },
+          "group": "edges",
+          "removed": false,
+          "selected": false,
+          "selectable": true,
+          "locked": false,
+          "grabbable": true,
+          "pannable": true,
+          "classes": ""
+        },
+        {
+          "data": {
+            "id": "evresume001fapprove0",
+            "source": "vresume001",
+            "target": "fapprove01"
+          },
+          "position": {
+            "x": 0,
+            "y": 0
+          },
+          "group": "edges",
+          "removed": false,
+          "selected": false,
+          "selectable": true,
+          "locked": false,
+          "grabbable": true,
+          "pannable": true,
+          "classes": ""
+        },
+        {
+          "data": {
+            "id": "efapprove01vchoice00",
+            "source": "fapprove01",
+            "target": "vchoice001"
+          },
+          "position": {
+            "x": 0,
+            "y": 0
+          },
+          "group": "edges",
+          "removed": false,
+          "selected": false,
+          "selectable": true,
+          "locked": false,
+          "grabbable": true,
+          "pannable": true,
+          "classes": ""
+        },
+        {
+          "data": {
+            "id": "evchoice001fcheck000",
+            "source": "vchoice001",
+            "target": "fcheck0001"
+          },
+          "position": {
+            "x": 0,
+            "y": 0
+          },
+          "group": "edges",
+          "removed": false,
+          "selected": false,
+          "selectable": true,
+          "locked": false,
+          "grabbable": true,
+          "pannable": true,
+          "classes": ""
+        },
+        {
+          "data": {
+            "id": "efcheck0001vcheck000",
+            "source": "fcheck0001",
+            "target": "vcheck0001"
+          },
+          "position": {
+            "x": 0,
+            "y": 0
+          },
+          "group": "edges",
+          "removed": false,
+          "selected": false,
+          "selectable": true,
+          "locked": false,
+          "grabbable": true,
+          "pannable": true,
+          "classes": ""
+        },
+        {
+          "data": {
+            "id": "evcheck0001fcibaok00",
+            "source": "vcheck0001",
+            "target": "fcibaok001"
+          },
+          "position": {
+            "x": 0,
+            "y": 0
+          },
+          "group": "edges",
+          "removed": false,
+          "selected": false,
+          "selectable": true,
+          "locked": false,
+          "grabbable": true,
+          "pannable": true,
+          "classes": ""
+        },
+        {
+          "data": {
+            "id": "evcheck0001fcibano00",
+            "source": "vcheck0001",
+            "target": "fcibano001"
+          },
+          "position": {
+            "x": 0,
+            "y": 0
+          },
+          "group": "edges",
+          "removed": false,
+          "selected": false,
+          "selectable": true,
+          "locked": false,
+          "grabbable": true,
+          "pannable": true,
+          "classes": ""
+        },
+        {
+          "data": {
+            "id": "efcibaok001vok000000",
+            "source": "fcibaok001",
+            "target": "vok0000001"
+          },
+          "position": {
+            "x": 0,
+            "y": 0
+          },
+          "group": "edges",
+          "removed": false,
+          "selected": false,
+          "selectable": true,
+          "locked": false,
+          "grabbable": true,
+          "pannable": true,
+          "classes": ""
+        },
+        {
+          "data": {
+            "id": "evok0000001fdoneok00",
+            "source": "vok0000001",
+            "target": "fdoneok001"
+          },
+          "position": {
+            "x": 0,
+            "y": 0
+          },
+          "group": "edges",
+          "removed": false,
+          "selected": false,
+          "selectable": true,
+          "locked": false,
+          "grabbable": true,
+          "pannable": true,
+          "classes": ""
+        },
+        {
+          "data": {
+            "id": "efcibano001vno000000",
+            "source": "fcibano001",
+            "target": "vno0000001"
+          },
+          "position": {
+            "x": 0,
+            "y": 0
+          },
+          "group": "edges",
+          "removed": false,
+          "selected": false,
+          "selectable": true,
+          "locked": false,
+          "grabbable": true,
+          "pannable": true,
+          "classes": ""
+        },
+        {
+          "data": {
+            "id": "evno0000001fdoneno00",
+            "source": "vno0000001",
+            "target": "fdoneno001"
+          },
+          "position": {
+            "x": 0,
+            "y": 0
+          },
+          "group": "edges",
+          "removed": false,
+          "selected": false,
+          "selectable": true,
+          "locked": false,
+          "grabbable": true,
+          "pannable": true,
+          "classes": ""
+        }
+      ]
+    }
+  },
+  "variables": [],
+  "forms": {},
+  "connections": []
+}

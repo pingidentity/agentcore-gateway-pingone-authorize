@@ -1,0 +1,19 @@
+{
+  "Variables": {
+    "SERVICE_URL": "https://http-access-api.pingone.<REGION>/v1/environments/<ENV_ID>",
+    "SECRET_HEADER_VALUE": "<gateway secret header value>",
+    "AUTH_ERROR_MODE": "jsonrpc",
+    "RESPONSE_AUTHORIZATION": "off",
+    "CIBA_PROVIDER": "pingone",
+    "CIBA_AUTHORIZATION_ENDPOINT": "https://auth.pingone.<REGION>/<ENV_ID>/as/cibaAuthorization",
+    "CIBA_TOKEN_ENDPOINT": "https://auth.pingone.<REGION>/<ENV_ID>/as/token",
+    "CIBA_CLIENT_ID": "<CIBA app client ID>",
+    "CIBA_CLIENT_SECRET": "<CIBA app secret>",
+    "CIBA_TABLE": "mcp-ciba",
+    "CIBA_LOGIN_HINT_CLAIM": "username",
+    "CIBA_STATE_KEY": "<openssl rand -hex 32>",
+    "CIBA_HOLD_SECONDS": "20",
+    "CIBA_REQUESTED_EXPIRY": "180",
+    "RUST_LOG": "info"
+  }
+}

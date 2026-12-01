@@ -12,9 +12,6 @@ serde_json = "1.0"
 thiserror = "2.0"
 tokio = { version = "1", features = ["macros", "time"] }
 tracing = { version = "0.1", features = ["log"] }
-# CIBA approval flow (this fork): request fingerprints, the sealed MCP requestState,
-# and DynamoDB calls signed with SigV4 over the existing reqwest client instead of
-# the full AWS SDK.
 sha2 = "0.10"
 hmac = "0.12"
 hex = "0.4"
