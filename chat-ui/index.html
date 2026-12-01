@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Identity Help Desk — AgentCore × PingOne</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🛠️</text></svg>"/>
+<style>
+  :root { --accent:#eb0a2e; --ink:#1a1d21; --muted:#6b7280; --line:#e5e7eb; --bg:#f6f7f9; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.5 system-ui,-apple-system,'Segoe UI',sans-serif; color:var(--ink); background:var(--bg); }
+  header { position:sticky; top:0; z-index:5; background:#fff; border-bottom:1px solid var(--line); padding:12px 20px; display:flex; align-items:center; justify-content:space-between; gap:12px; }
+  .brand { font-weight:650; font-size:16px; }
+  .brand .sub { display:block; font-weight:400; font-size:12px; color:var(--muted); }
+  button.primary { background:var(--accent); color:#fff; border:0; border-radius:8px; padding:9px 16px; font-weight:600; cursor:pointer; }
+  button.primary:disabled { opacity:.5; cursor:default; }
+  button.ghost { background:none; border:1px solid var(--line); border-radius:8px; padding:7px 12px; color:var(--muted); cursor:pointer; font:inherit; font-size:13px; }
+  #user { font-size:13px; color:var(--muted); margin-right:8px; }
+  main { max-width:800px; margin:0 auto; padding:24px 20px 130px; }
+  #messages { display:flex; flex-direction:column; gap:14px; }
+  .bubble { max-width:82%; padding:12px 15px; border-radius:14px; background:#fff; border:1px solid var(--line); white-space:pre-wrap; overflow-wrap:anywhere; }
+  .bubble.user { align-self:flex-end; background:var(--accent); border-color:var(--accent); color:#fff; }
+  .bubble.error { align-self:stretch; max-width:100%; background:#fef2f2; border-color:#fca5a5; color:#991b1b; }
+  .bubble.streaming::after { content:'▍'; animation:blink 1s step-end infinite; color:var(--muted); }
+  @keyframes blink { 50% { opacity:0; } }
+  form#promptForm { position:fixed; bottom:0; left:0; right:0; background:linear-gradient(transparent,var(--bg) 30%); padding:18px 20px 22px; }
+  .inputbar { max-width:800px; margin:0 auto; display:flex; gap:10px; }
+  .inputbar input { flex:1; border:1px solid #d1d5db; border-radius:10px; padding:12px 14px; font:inherit; background:#fff; }
+  .inputbar input:focus { outline:2px solid #f9a8b4; border-color:var(--accent); }
+  .hint { max-width:800px; margin:8px auto 0; text-align:center; font-size:12px; color:var(--muted); }
+  #signinNotice { max-width:800px; margin:0 auto 18px; background:#fff; border:1px solid var(--line); border-radius:12px; padding:22px; text-align:center; }
+  #signinNotice p { color:var(--muted); margin:6px 0 14px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">🛠️ Identity Help Desk
+    <span class="sub">Chat UI → AgentCore Runtime (delegation) → Gateway (impersonation) → MCP servers</span>
+  </div>
+  <div><span id="user"></span><span id="authArea"></span></div>
+</header>
+
+<main>
+  <div id="signinNotice">
+    <strong>Sign in with PingOne to chat with the agent.</strong>
+    <p>Your token is valid only at the agent. The agent exchanges it (delegation), and the Gateway
+       exchanges again for each MCP server (impersonation) — every call runs as you, with your permissions.</p>
+    <button class="primary" id="signinBtn">Sign in with PingOne</button>
+  </div>
+  <div id="messages" hidden></div>
+</main>
+
+<form id="promptForm" hidden>
+  <div class="inputbar">
+    <input id="prompt" placeholder="e.g. create a todo for ethan: ship the demo" autocomplete="off"/>
+    <button class="primary" id="sendBtn">Send</button>
+  </div>
+  <div class="hint">Every tool call runs as you, with your PingOne permissions. <button type="button" class="ghost" id="newChat">New chat</button></div>
+</form>
+
+<script>
+'use strict';
+// Settings come from the /api/config endpoint (the project's environment variables).
+let ENV_ID = '', CLIENT_ID = '', AUTH_BASE = '', RESOURCE = 'agent-runtime', SCOPE = 'agent:invoke openid';
+const REDIRECT_URI = location.origin + '/';
+const STORE = 'acgw-chat-token';             // {access_token, id_token, expires_at}
+
+const $ = (id) => document.getElementById(id);
+const messages = $('messages');
+
+async function loadConfig() {
+  const res = await fetch('/api/config');
+  if (!res.ok) throw new Error(await res.text());
+  const cfg = await res.json();
+  ENV_ID = cfg.envId; CLIENT_ID = cfg.clientId; AUTH_BASE = cfg.authBase;
+}
+
+// ---------- PKCE sign-in ----------
+const b64url = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf)))
+  .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+
+async function signIn() {
+  const verifier = b64url(crypto.getRandomValues(new Uint8Array(32)));
+  const state = b64url(crypto.getRandomValues(new Uint8Array(16)));
+  const nonce = b64url(crypto.getRandomValues(new Uint8Array(16)));
+  sessionStorage.setItem('acgw-pkce', JSON.stringify({ verifier, state }));
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
+  const url = AUTH_BASE + '/authorize?' + new URLSearchParams({
+    response_type: 'code',
+    client_id: CLIENT_ID,
+    redirect_uri: REDIRECT_URI,
+    scope: SCOPE,
+    resource: RESOURCE,
+    state, nonce,
+    code_challenge: b64url(digest),
+    code_challenge_method: 'S256',
+  });
+  location.assign(url);
+}
+
+async function completeSignIn(code, state) {
+  const pkce = JSON.parse(sessionStorage.getItem('acgw-pkce') || 'null');
+  if (!pkce || pkce.state !== state) throw new Error('PKCE state mismatch');
+  sessionStorage.removeItem('acgw-pkce');
+  const res = await fetch('/api/token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ code, verifier: pkce.verifier }),
+  });
+  if (!res.ok) throw new Error('token exchange failed: ' + (await res.text()).slice(0, 300));
+  const tok = await res.json();
+  tok.expires_at = Date.now() + (tok.expires_in - 60) * 1000;
+  sessionStorage.setItem(STORE, JSON.stringify(tok));
+  history.replaceState(null, '', '/');
+  return tok;
+}
+
+function token() {
+  try {
+    const t = JSON.parse(sessionStorage.getItem(STORE));
+    return t && Date.now() < t.expires_at ? t : null;
+  } catch { return null; }
+}
+
+function decodeJwt(jwt) {
+  let p = jwt.split('.')[1];
+  p += '='.repeat((4 - (p.length % 4)) % 4);
+  return JSON.parse(atob(p.replace(/-/g, '+').replace(/_/g, '/')));
+}
+
+function renderAuthed(tok) {
+  const claims = decodeJwt(tok.id_token || tok.access_token);
+  $('signinNotice').hidden = true;
+  messages.hidden = false;
+  $('promptForm').hidden = false;
+  $('user').textContent = claims.preferred_username || claims.email || claims.sub;
+  $('authArea').innerHTML = '<button class="ghost" id="signout">Sign out</button>';
+  $('signout').onclick = () => { sessionStorage.clear(); location.assign('/'); };
+  $('prompt').focus();
+}
+
+// ---------- chat ----------
+const scroll = () => messages.lastElementChild?.scrollIntoView({ block: 'end' });
+
+function addUser(text) {
+  const div = document.createElement('div');
+  div.className = 'bubble user';
+  div.textContent = text;
+  messages.appendChild(div); scroll();
+}
+
+function streamBubble() {
+  const div = document.createElement('div');
+  div.className = 'bubble streaming';
+  messages.appendChild(div); scroll();
+  return div;
+}
+
+function showError(text) {
+  const div = document.createElement('div');
+  div.className = 'bubble error';
+  div.textContent = text;
+  messages.appendChild(div); scroll();
+}
+
+let sessionId = null;
+function newSession() { sessionId = crypto.randomUUID() + crypto.randomUUID(); }
+newSession();
+
+let busy = false;
+async function send(prompt) {
+  const tok = token();
+  if (!tok) { signIn(); return; }
+  if (busy) return;
+  busy = true; $('sendBtn').disabled = true;
+  addUser(prompt);
+  $('prompt').value = '';
+  let bubble = null;
+  try {
+    const res = await fetch('/api/invocations', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok.access_token },
+      body: JSON.stringify({ prompt, sessionId }),
+    });
+    if (res.status === 401 || res.status === 403) {
+      showError('Session expired — signing in again…');
+      sessionStorage.removeItem(STORE);
+      signIn();
+      return;
+    }
+    if (!res.ok) {
+      showError('Runtime error ' + res.status + ': ' + (await res.text()).slice(0, 400));
+      return;
+    }
+    const reader = res.body.getReader();
+    const dec = new TextDecoder();
+    let buf = '';
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let nl;
+      while ((nl = buf.indexOf('\n')) >= 0) {
+        const line = buf.slice(0, nl).trim();
+        buf = buf.slice(nl + 1);
+        if (!line.startsWith('data:')) continue;
+        let ev;
+        try { ev = JSON.parse(line.slice(5).trim()); } catch { continue; }
+        if (ev.type === 'text') {
+          if (!bubble) bubble = streamBubble();
+          bubble.textContent += ev.delta; scroll();
+        } else {
+          if (bubble) { bubble.classList.remove('streaming'); bubble = null; }
+          if (ev.type === 'error') showError(ev.message);
+          else if (ev.type === 'done') { /* end of turn */ }
+        }
+      }
+    }
+  } catch (e) {
+    showError('Network error: ' + e.message);
+  } finally {
+    if (bubble) bubble.classList.remove('streaming');
+    busy = false; $('sendBtn').disabled = false; $('prompt').focus();
+  }
+}
+
+// ---------- boot ----------
+(async () => {
+  $('signinBtn').onclick = signIn;
+  $('promptForm').onsubmit = (e) => { e.preventDefault(); send($('prompt').value.trim()); };
+  $('newChat').onclick = () => { messages.innerHTML = ''; newSession(); $('prompt').focus(); };
+  try {
+    await loadConfig();
+  } catch (e) {
+    $('signinNotice').innerHTML = '<strong>Configuration error.</strong><p></p>';
+    $('signinNotice').querySelector('p').textContent = e.message;
+    return;
+  }
+  const params = new URLSearchParams(location.search);
+  if (params.get('code') && params.get('state')) {
+    try { renderAuthed(await completeSignIn(params.get('code'), params.get('state'))); }
+    catch (e) { showError('Sign-in failed: ' + e.message); }
+    return;
+  }
+  const tok = token();
+  if (tok) renderAuthed(tok);
+})();
+</script>
+</body>
+</html>

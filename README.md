@@ -16,8 +16,16 @@ examples: use your own, and keep them consistent between PingOne and AWS.
 
 | Folder | What it is |
 |---|---|
-| [`agent/`](agent/) | The demo's Strands agent on AgentCore Runtime (Python, Strands Agents 1.64 and MCP SDK 2.3). It exchanges the user's PingOne token for a Gateway token through AgentCore Identity and calls the Gateway's tools. |
-| [`p1az-ciba-authorizer/`](p1az-ciba-authorizer/) | The authorizer Lambda (Rust), deployed as the Gateway's interceptor. It sends each call to PingOne Authorize API Access Management and, when the policy asks for approval, runs PingOne CIBA, with approval records in DynamoDB. It's a fork of the PingOne Authorize AWS Bedrock Gateway Lambda authorizer prototype. |
+| [`agent/`](agent/) | The demo's Strands agent on AgentCore Runtime: one file, [`main.py`](agent/main.py). It exchanges the user's PingOne token for a Gateway token through AgentCore Identity and calls the Gateway's tools. Deploy it with the CLI steps in [`agent-cli-setup.md`](agent-cli-setup.md). |
+| [`chat-ui/`](chat-ui/) | The demo's chat app: one Lambda on a Function URL serving a PingOne PKCE sign-in page and proxying agent calls (see its [README](chat-ui/README.md)). |
+| [`mcp-server/`](mcp-server/) | The demo's MCP server: a streamable-HTTP MCP server (single Lambda function URL) that validates PingOne tokens and echoes the claims it receives, so the token chain is visible in the UI. |
+| [`ciba/`](ciba/) | The authorizer Lambda (Rust), deployed as the Gateway's interceptor. It sends each call to PingOne Authorize API Access Management and, when the policy asks for approval, runs PingOne CIBA, with approval records in DynamoDB. It's a fork of the PingOne Authorize AWS Bedrock Gateway Lambda authorizer prototype. |
+
+The Gateway itself is set up with the CLI in [`gateway-cli-setup.md`](gateway-cli-setup.md): the IAM role, the
+outbound credential provider, the Gateway, and one target per MCP server. The agent is deployed with the CLI in
+[`agent-cli-setup.md`](agent-cli-setup.md), the chat UI in [`chat-ui-setup.md`](chat-ui-setup.md). The policy,
+the CIBA approvals and the authorizer that connects them are set up in [`authorize-setup.md`](authorize-setup.md),
+[`ciba-setup.md`](ciba-setup.md) and [`authorizer-cli-setup.md`](authorizer-cli-setup.md).
 
 ## Goals
 
@@ -32,15 +40,15 @@ examples: use your own, and keep them consistent between PingOne and AWS.
 
 ## How it works
 
-![Architecture: the user signs in with PingOne SSO and chats with the agent on AgentCore Runtime. The agent exchanges the user's token through AgentCore Identity and calls tools on AgentCore Gateway. The Gateway runs the Lambda authorizer, which asks PingOne Authorize, starts PingOne CIBA approvals that reach the user by email, and records approvals in DynamoDB. The Gateway then calls your MCP servers with a token minted for each server.](docs/architecture.svg)
+![Architecture: the user signs in with PingOne SSO and chats with the agent on AgentCore Runtime. The agent exchanges the user's token through AgentCore Identity and calls tools on AgentCore Gateway. The Gateway runs the Lambda authorizer, which asks PingOne Authorize, starts PingOne CIBA approvals that reach the user by email, and records approvals in DynamoDB. The Gateway then calls your MCP servers with a token minted for each server.](architecture.svg)
 
 Numbers match the steps below. Both token exchanges go through AgentCore Identity and PingOne SSO: the agent's for
 the Gateway token, and the Gateway's for each MCP server's token.
 
 1. **The user signs in.** Your chat app signs the user in with PingOne. The sign-in token is valid only at the agent
-   runtime and names the agent in `may_act`.
+   runtime.
 2. **The agent gets a Gateway token.** AgentCore Identity exchanges the user's token for one valid only at the
-   Gateway, with `act` naming the agent.
+   Gateway.
 3. **The interceptor asks PingOne Authorize.** The Gateway runs the authorizer Lambda on every request. The Lambda
    sends the request to PingOne Authorize API Access Management, which applies your policy.
 4. **A sensitive call waits for approval.** When the policy asks for approval, the Lambda starts a PingOne CIBA
@@ -51,7 +59,7 @@ the Gateway token, and the Gateway's for each MCP server's token.
    PingOne Authorize again with a trusted approval header that only the Lambda can set, and records the approval as
    used in DynamoDB.
 6. **The MCP server gets its own token.** The Gateway exchanges the Gateway token for one valid only at that MCP
-   server, with `act` naming the Gateway and the agent.
+   server.
 
 > [!NOTE]
 > For how AgentCore Identity uses PingOne for inbound authentication and outbound credentials in general, see
@@ -70,12 +78,11 @@ You need:
   audience equal to the server's own URL. Tools that act on a person should take that person's username as an
   argument (the demo uses `user_name`) so the policy can read it. Check each server behind a `2026-07-28` Gateway
   first: some older servers refuse what the Gateway passes on (see the [known issue](#known-issue) in step 6).
-- The authorizer Lambda package `bootstrap.zip`, built from the [`p1az-ciba-authorizer`](p1az-ciba-authorizer/)
-  source for arm64 with `make docker-package` or `cargo lambda build --release --arm64 --bin bedrock`.
-- An agent whose MCP client supports protocol version `2026-07-28`: MCP Python SDK 2.0 or later, or Strands Agents
-  1.64 or later with its `MCPClient`. These clients complete approvals on their own
-  ([step 11](#11-update-the-agent)). The agent also calls AgentCore
-  Identity for its Gateway token. The demo's Strands agent, in [`agent/`](agent/), is the reference.
+- The authorizer Lambda package `bootstrap.zip` — [step 10](#10-deploy-the-authorizer-lambda) shows how to build it
+  from [`ciba/`](ciba/).
+- An agent that exchanges the user's token for a Gateway token through AgentCore Identity and calls the Gateway with
+  an MCP client that supports protocol version `2026-07-28` ([step 11](#11-update-the-agent) lists client options).
+  The demo's Strands agent, in [`agent/`](agent/), is the reference.
 
 ### Values used below
 
@@ -84,47 +91,34 @@ You need:
 | `<ENV_ID>` | Your PingOne environment ID. Examples use `auth.pingone.com`; use your Region's domain (`.eu`, `.ca`, `.asia`) if it differs. |
 | `<ISSUER>` | `https://auth.pingone.com/<ENV_ID>/as` |
 | `<DISCOVERY_URL>` | `<ISSUER>/.well-known/openid-configuration` |
-| `<AGENT_AUD>`, `<GATEWAY_AUD>` | Audiences you choose for the agent runtime and the Gateway, for example `https://agent.example.com` and `https://mcp-gateway.example.com`. The demo uses the runtime's and Gateway's own URLs. Any https URI works if PingOne and AWS use the same value. |
-| `<MCP_URL>` | Each MCP server's URL, which is also its audience |
+| `<AGENT_AUD>`, `<GATEWAY_AUD>` | Audiences you choose for the agent runtime and the Gateway. The demo uses `aws-agentcore-agent-runtime` and `aws-agentcore-agent-gateway`. Any string works if PingOne and AWS use the same value. |
+| `<MCP_URL>` | Each MCP server's endpoint URL; its audience is the separate name you chose for it, e.g. `aws-custom-mcp-server` |
 | `<REGION>`, `<ACCOUNT_ID>` | Your AWS Region and account |
 
 ## 1. Create the resources and claim mappings
 
-Each token in the chain is minted for one resource. The claim mappings carry the user's identity from token to token and record who is acting.
+Each token in the chain is minted for one resource. The claim mappings carry the user's identity from token to token.
 
 1. Sign on to the PingOne admin console and go to **Applications > Resources**.
-2. Create these custom resources. For each one, enter the audience, add the scopes, and on the agent runtime and Gateway resources turn on the application permissions claim so tokens carry `p1.permissions`.
+2. Create these custom resources. For each one, enter the audience and add the scopes. Leave the application permissions claim off everywhere — this demo's policy reads the user's permissions from PingOne Authorize, not from the token.
 
-   | Resource | Audience | Scopes | Permissions claim |
-   | --- | --- | --- | --- |
-   | agent-runtime | `<AGENT_AUD>` | `agent:invoke` | On |
-   | gateway | `<GATEWAY_AUD>` | `mcp:tools` | On |
-   | actor | an https URI of your choice, for example `https://actor.example.com` | `actor` | Off |
-   | one per MCP server | `<MCP_URL>` | the scopes that server checks, for example `crm:users.read`, `crm:users.write`, `crm:users.delete` | Off |
-3. Add the attribute mappings below on each resource's **Attributes** tab. Replace the client IDs once you have created the applications in step 2.
+   | Resource | Audience | Scopes |
+   | --- | --- | --- |
+   | agent-runtime | `aws-agentcore-agent-runtime` | `agent:invoke` |
+   | gateway | `aws-agentcore-agent-gateway` | `mcp:tools` |
+   | one per MCP server | `aws-custom-mcp-server` (or any name unique per server) | the scopes that server checks, for example `crm:users.read`, `crm:users.write`, `crm:users.delete` |
+3. Add the attribute mappings below on each resource's **Attributes** tab.
 
    | Resource | Attribute | Value |
    | --- | --- | --- |
-   | agent-runtime | `may_act` | `${{'sub': '<AGENT_APP_ID>'}}` |
    | gateway | `sub` | `${#root.context.requestData.subjectToken.sub}` |
-   | gateway | `act` (required) | First-hop expression below |
-   | gateway | `may_act` | `${{'sub': '<GATEWAY_APP_ID>'}}` |
    | gateway | `username` | `${user.username}`, used as the CIBA `login_hint` |
+   | gateway, agent-runtime, each MCP server | `grant_type` | `${#root.context.requestData.grantType}`, how the token was minted (`authorization_code` at sign-in, the token-exchange URI after an exchange) |
+   | gateway, each MCP server | `act` | `${#root.context.requestData.actorToken.client_id}`, the client that performed the exchange — the Agent app on the delegated token, the Gateway exchange app on the MCP token. Works without `may_act`. |
    | each MCP server | `sub` | `${#root.context.requestData.subjectToken.sub}` |
-   | each MCP server | `act` (required) | Second-hop expression below |
 
-   **gateway: `act` (first hop)**
-
-   ```
-   ${(#root.context.requestData.grantType == 'client_credentials') ? 'noActor' : ((#root.context.requestData.subjectToken.may_act.sub == #root.context.requestData.actorToken.client_id) ? #root.context.requestData.subjectToken.may_act : null)}
-   ```
-
-   **each MCP server: `act` (second hop)**
-
-   ```
-   ${(#root.context.requestData.grantType == 'client_credentials') ? 'noActor' : ((#root.context.requestData.subjectToken.may_act.sub == #root.context.requestData.actorToken.client_id) ? {'sub': #root.context.requestData.actorToken.client_id, 'act': #root.context.requestData.subjectToken.act} : null)}
-   ```
-4. Mark both `act` mappings as required (`"required": true` on the resource attribute). A required claim whose expression returns `null` makes PingOne refuse the token, so an exchange by an actor the subject token didn't name in `may_act` fails instead of producing a token without `act`.
+> [!NOTE]
+> PingOne accepts the exchange without `may_act` on the subject token: any client that can get a token for the Gateway audience and has its own resource access can exchange. Granting the MCP-server resource only to your Gateway exchange app is the gate.
 
 ## 2. Create the applications
 
@@ -133,15 +127,14 @@ Each token in the chain is minted for one resource. The claim mappings carry the
    | Application | Type and grants | Resource access |
    | --- | --- | --- |
    | Chat app | OIDC Web App: Authorization Code, PKCE required (S256), your redirect URI | agent-runtime: `agent:invoke`, plus `openid` |
-   | Agent | AI Agent (or a machine-to-machine service app): Client Credentials and Token Exchange | gateway: `mcp:tools`; actor: `actor` |
-   | Gateway exchange | Machine-to-machine service app: Client Credentials and Token Exchange | each MCP server: all its scopes; actor: `actor` |
+   | Agent | AI Agent (or a machine-to-machine service app): Client Credentials and Token Exchange | gateway: `mcp:tools` |
+   | Gateway exchange | Machine-to-machine service app: Client Credentials and Token Exchange | each MCP server: all its scopes |
    | Approvals | OIDC Web App with the CIBA grant | `openid` |
-2. Copy each application's client ID into the `may_act` mappings from step 1: the agent's ID on agent-runtime, the Gateway exchange app's ID on gateway.
-3. Keep the client secrets of the agent, Gateway exchange and approvals apps. AWS needs them in steps 5 and 10.
+2. Keep the client secrets of the agent, Gateway exchange and approvals apps. AWS needs them in steps 5 and 10.
 
 ## 3. Define the permissions and roles
 
-The policy decides with the user's application permissions, which reach the Gateway token as `p1.permissions`.
+The policy decides with the user's application permissions. PingOne Authorize reads them from the user's application roles directly — the tokens don't need to carry them.
 
 1. On the agent-runtime and gateway resources, add an application resource named `users` with the permissions `read`, `write` and `delete`. Tokens list them as `users:read`, `users:write` and `users:delete`.
 2. Create application roles and give each the permissions it allows. The demo uses:
@@ -161,7 +154,7 @@ The policy decides with the user's application permissions, which reach the Gate
 
 ## 5. Create the AgentCore Identity credential providers
 
-Two OAuth credential providers do the two token exchanges. Both use PingOne's discovery document and get an actor token with client credentials for the `actor` scope.
+Two OAuth credential providers do the two token exchanges. Both use PingOne's discovery document and mint an actor token with client credentials. The actor token needs no scope or resource of its own — `actorTokenContent: "M2M"` is enough (tested: PingOne accepts the exchange with a scope-less client-credentials actor token).
 
 1. Create `agent-obo` with the agent app's credentials:
 
@@ -180,8 +173,7 @@ Two OAuth credential providers do the two token exchanges. Both use PingOne's di
          "onBehalfOfTokenExchangeConfig": {
            "grantType": "TOKEN_EXCHANGE",
            "tokenExchangeGrantTypeConfig": {
-             "actorTokenContent": "M2M",
-             "actorTokenScopes": ["actor"]
+             "actorTokenContent": "M2M"
            }
          }
        }
@@ -238,7 +230,7 @@ Two OAuth credential providers do the two token exchanges. Both use PingOne's di
      "gatewayIdentifier": "<GATEWAY_ID>",
      "name": "crm",
      "targetConfiguration": {
-       "mcp": { "mcpServer": { "endpoint": "<MCP_URL>", "listingMode": "DYNAMIC" } }
+       "mcp": { "mcpServer": { "endpoint": "<MCP_URL>", "listingMode": "DEFAULT" } }
      },
      "credentialProviderConfigurations": [{
        "credentialProviderType": "OAUTH",
@@ -271,7 +263,7 @@ Two OAuth credential providers do the two token exchanges. Both use PingOne's di
 > [!IMPORTANT]
 > **Known issue: some older MCP servers refuse every request**
 >
-> AgentCore Gateway currently passes the client's `2026-07-28` fields in `params._meta` (`io.modelcontextprotocol/protocolVersion`, `clientInfo` and `clientCapabilities`) on to MCP servers it talks to at an older version. A server that ignores those fields works, like the demo's Slack server. A server that checks them against the request's headers refuses the request, with errors such as "Header MCP-Protocol-Version does not match the request body" or "Missing required header Mcp-Method". With `listingMode` `DYNAMIC`, the agent's whole tool list then fails.
+> AgentCore Gateway currently passes the client's `2026-07-28` fields in `params._meta` (`io.modelcontextprotocol/protocolVersion`, `clientInfo` and `clientCapabilities`) on to MCP servers it talks to at an older version. A server that ignores those fields works, like the demo's Slack server. A server that checks them against the request's headers refuses the request, with errors such as "Header MCP-Protocol-Version does not match the request body" or "Missing required header Mcp-Method".
 >
 > Snowflake's managed MCP server, which supports protocol version 2025-11-25, is one of these, so the demo leaves it off the Gateway for now. The authorizer can't remove the fields, because the Gateway requires them in the interceptor's output. We've reported the issue to AWS. Until it's fixed, try each MCP server through the Gateway before you rely on it.
 
@@ -392,7 +384,16 @@ Add one policy to the operation's **Inbound Request** custom policy set, with th
      --time-to-live-specification Enabled=true,AttributeName=ttl
    ```
 2. Create the Lambda's role, trusted by `lambda.amazonaws.com`, with CloudWatch Logs and `dynamodb:GetItem` and `dynamodb:PutItem` on the table.
-3. Create the function from `bootstrap.zip`: runtime `provided.al2023`, architecture `arm64`, handler `bootstrap`, timeout 60 seconds, 256 MB. A call that needs approval is held for up to `CIBA_HOLD_SECONDS` while the Lambda polls PingOne, and an approved call is then checked with the sideband API and recorded in DynamoDB, so keep the timeout well above the hold.
+3. Build the Lambda package `bootstrap.zip` from the [`ciba/`](ciba/) source for arm64. Easiest: in that folder run
+
+   **Build the package (Docker, no Rust toolchain needed)**
+
+   ```bash
+   make docker-package   # -> target/lambda/bedrock/bootstrap.zip
+   ```
+
+   If you'd rather use [cargo-lambda](https://www.cargo-lambda.info/), build with `cargo lambda build --release --arm64 --bin bedrock`, then zip `target/lambda/bedrock/bootstrap` as `bootstrap.zip`.
+4. Create the function from `bootstrap.zip`: runtime `provided.al2023`, architecture `arm64`, handler `bootstrap`, timeout 60 seconds, 256 MB. A call that needs approval is held for up to `CIBA_HOLD_SECONDS` while the Lambda polls PingOne, and an approved call is then checked with the sideband API and recorded in DynamoDB, so keep the timeout well above the hold.
 
    **Create the function**
 
@@ -555,7 +556,7 @@ Sign in as users with each role and try these prompts. Test with real users: a c
 
 | User | Prompt | Expected result |
 | --- | --- | --- |
-| help-desk | "Look up Carol Martinez" | The tool runs. The MCP server receives a token with its own audience and `act` naming the Gateway and the agent. |
+| help-desk | "Look up Carol Martinez" | The tool runs. The MCP server receives a token with its own audience and the user's identity. |
 | help-desk | "Delete Carol Martinez" | Refused with `-32081` and rule 4's reason. The MCP server is never called. |
 | iam-admin | "Delete Carol Martinez" | The user gets an approval request with a code such as `APR-4821`. While they haven't answered, the client receives `input_required` and retries on its own. Once they approve, the delete runs. |
 | iam-admin | "Delete Carol Martinez", then decline | Refused with `-32080` and `approval_denied`. The MCP server is never called. |
@@ -566,7 +567,11 @@ Sign in as users with each role and try these prompts. Test with real users: a c
 
 **Users see no tools, and the Gateway logs "Token exchange failed."**
 
-Check the target's `subject_token_type` override, the Gateway exchange app's resource access, and the `may_act` mapping on the gateway resource. An interceptor that returns an `Authorization` header replaces the target's credential provider. The authorizer only returns one when the policy changed it.
+Check the target's `subject_token_type` override, and the Gateway exchange app's resource access on the MCP server's resource. `actorTokenContent` must be `"M2M"` — `"NONE"` makes the Gateway send no actor token, and PingOne refuses the exchange. An interceptor that returns an `Authorization` header replaces the target's credential provider. The authorizer only returns one when the policy changed it. The sign-in token must belong to a real user: PingOne rejects an exchange whose subject token has no `sub` (a client-credentials token), so signing the user in through your chat app is required before any tool call works. Verified 2026-11-24: with a client-credentials subject token the Gateway mints the actor token successfully (visible in CloudTrail as `GetResourceOauth2Token` with `oauth2Flow=M2M`) but never sends the exchange — the failure is the missing `sub`, not the provider config. The same call with a signed-in user's token completes in under a second.
+
+**Creating an mcpServer target fails with "Unsupported protocol version"**
+
+The Gateway creates the target by negotiating MCP with your server, requesting protocol version `2025-11-25`. A server that only answers with older versions fails here. Have the server echo back the requested `protocolVersion` when it supports it (both in the initialize result and the `MCP-Protocol-Version` response header), then create the target again.
 
 **Every reply is an empty `{}`**
 
